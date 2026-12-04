@@ -50,6 +50,7 @@
         <module>cyber-csd</module>
         <module>cyber-parcel</module>
         <module>cyber-services</module>
+        <module>flink-ondemand-pipeline</module>
     </modules>
 
     <properties>
