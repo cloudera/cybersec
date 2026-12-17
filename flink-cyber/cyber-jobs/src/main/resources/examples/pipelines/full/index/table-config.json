@@ -1,5 +1,7 @@
 {
-  "examples_full_events": [
+  "examples_full_events": {
+    "unenriched_table_name": "examples_full_events_raw",
+    "columns": [
     {
       "name": "domain",
       "type": "string"
@@ -113,6 +115,7 @@
       "type": "string"
     }
   ]
+  }
 }
 
 

@@ -101,6 +101,12 @@
     "priority": 10,
     "isDirectory": false
   },
+  "cs-start-ondemand": {
+    "destination": "/usr/bin/cs-start-ondemand",
+    "source": "bin/cs-restart-ondemand",
+    "priority": 10,
+    "isDirectory": false
+  },
   "cs-start-job": {
     "destination": "/usr/bin/cs-start-job",
     "source": "bin/cs-start-job",

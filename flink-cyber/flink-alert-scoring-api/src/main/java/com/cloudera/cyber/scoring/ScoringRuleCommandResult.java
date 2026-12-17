@@ -12,6 +12,7 @@
 
 package com.cloudera.cyber.scoring;
 
+import com.cloudera.cyber.MessageUtils;
 import com.cloudera.cyber.rules.DynamicRuleCommandResult;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -28,7 +29,7 @@ import org.apache.avro.SchemaBuilder;
 public class ScoringRuleCommandResult extends DynamicRuleCommandResult<ScoringRule> {
 
     private ScoringRuleCommandResult(String cmdId, boolean success, ScoringRule rule, int parallelSubtaskNumber) {
-        super(cmdId, success, rule, parallelSubtaskNumber);
+        super(cmdId, success, rule, parallelSubtaskNumber, MessageUtils.getCurrentTimestamp());
     }
 
     public static final Schema SCHEMA$ = SchemaBuilder.record(ScoringRuleCommandResult.class.getName())
@@ -38,6 +39,7 @@ public class ScoringRuleCommandResult extends DynamicRuleCommandResult<ScoringRu
             .requiredBoolean("result")
             .name("rule").type().optional().type(ScoringRule.SCHEMA$)
             .optionalInt("parallelSubtaskNumber")
+            .requiredLong("ts")
             .endRecord();
 
     @Override

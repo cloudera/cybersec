@@ -89,6 +89,11 @@
     "group": "cybersec",
     "permissions": "0755"
   },
+  "bin/cs-start-ondemand": {
+    "user": "cybersec",
+    "group": "cybersec",
+    "permissions": "0755"
+  },
   "bin/cs-start-job": {
     "user": "cybersec",
     "group": "cybersec",
