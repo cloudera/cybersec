@@ -12,6 +12,7 @@
 
 package com.cloudera.cyber.rules;
 
+import com.cloudera.cyber.MessageUtils;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
@@ -26,12 +27,14 @@ public abstract class DynamicRuleCommandResult<R extends DynamicRule> extends Sp
     protected boolean success;
     protected R rule;
     protected Integer parallelSubtaskNumber;
+    protected long ts;
 
-    protected DynamicRuleCommandResult(String cmdId, boolean success, R rule, int numberOfParallelSubtask) {
+    protected DynamicRuleCommandResult(String cmdId, boolean success, R rule, int numberOfParallelSubtask, long ts) {
         this.cmdId = cmdId;
         this.success = success;
         this.rule = rule;
         this.parallelSubtaskNumber = numberOfParallelSubtask;
+        this.ts = ts;
     }
 
     @Override
@@ -45,6 +48,8 @@ public abstract class DynamicRuleCommandResult<R extends DynamicRule> extends Sp
                 return rule;
             case 3:
                 return parallelSubtaskNumber;
+            case 4:
+                return ts;
             default:
                 throw new AvroRuntimeException("Bad index");
         }
@@ -65,6 +70,9 @@ public abstract class DynamicRuleCommandResult<R extends DynamicRule> extends Sp
             case 3:
                 parallelSubtaskNumber = (Integer) value$;
                 break;
+            case 4:
+                ts = (java.lang.Long)value$;
+                break;
             default:
                 throw new AvroRuntimeException("Bad index");
         }
@@ -77,6 +85,7 @@ public abstract class DynamicRuleCommandResult<R extends DynamicRule> extends Sp
         protected boolean success;
         protected R rule;
         protected int parallelSubtaskNumber;
+        protected long ts = MessageUtils.getCurrentTimestamp();
 
         public DynamicRuleCommandResultBuilder<R, RESULT> cmdId(@NonNull String cmdId) {
             this.cmdId = cmdId;
@@ -99,6 +108,11 @@ public abstract class DynamicRuleCommandResult<R extends DynamicRule> extends Sp
 
         public DynamicRuleCommandResultBuilder<R, RESULT> subtaskNumber(int numberOfParallelSubtask) {
             this.parallelSubtaskNumber = numberOfParallelSubtask;
+            return self();
+        }
+
+        public DynamicRuleCommandResultBuilder<R, RESULT> ts(long ts) {
+            this.ts = ts;
             return self();
         }
 

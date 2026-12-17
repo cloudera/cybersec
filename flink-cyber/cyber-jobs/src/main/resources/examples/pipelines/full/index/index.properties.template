@@ -16,3 +16,5 @@ topic.input=BRANCH.full.triage.output
 parallelism=1
 checkpoint.interval.ms=60000
 flink.job.name=BRANCH.full.index
+
+triage.config=generated/full/index/triage.properties

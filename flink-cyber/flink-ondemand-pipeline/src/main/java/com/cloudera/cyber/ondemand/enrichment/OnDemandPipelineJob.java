@@ -1,6 +1,8 @@
 package com.cloudera.cyber.ondemand.enrichment;
 
 import com.cloudera.cyber.Message;
+import com.cloudera.cyber.commands.EnrichmentCommand;
+import com.cloudera.cyber.commands.EnrichmentCommandResponse;
 import com.cloudera.cyber.enrichment.EnrichmentJobKafka;
 import com.cloudera.cyber.flink.FlinkUtils;
 import com.cloudera.cyber.flink.Utils;
@@ -10,17 +12,24 @@ import com.cloudera.cyber.indexing.hive.tableapi.TableApiAbstractJob;
 import com.cloudera.cyber.indexing.hive.tableapi.TableApiJobFactory;
 import com.cloudera.cyber.indexing.hive.tableapi.impl.TableApiIcebergJob;
 import com.cloudera.cyber.ondemand.config.OndemandEnrichmentConfiguration;
+import com.cloudera.cyber.ondemand.source.decode.MapRowToEnrichmentCommand;
 import com.cloudera.cyber.ondemand.source.decode.MapRowToMessage;
+import com.cloudera.cyber.ondemand.source.decode.MapRowToScoringRuleCommand;
 import com.cloudera.cyber.ondemand.source.decode.ReadTableSql;
 import com.cloudera.cyber.scoring.ScoredMessage;
+import com.cloudera.cyber.scoring.ScoringRuleCommand;
+import com.cloudera.cyber.scoring.ScoringRuleCommandResult;
+import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.api.common.serialization.SimpleStringEncoder;
 import org.apache.flink.api.java.utils.ParameterTool;
+import org.apache.flink.configuration.MemorySize;
 import org.apache.flink.connector.file.sink.FileSink;
 import org.apache.flink.core.fs.Path;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.datastream.SingleOutputStreamOperator;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 import org.apache.flink.streaming.api.functions.sink.filesystem.rollingpolicies.DefaultRollingPolicy;
+import org.apache.flink.streaming.api.functions.sink.v2.DiscardingSink;
 import org.apache.flink.table.api.bridge.java.StreamTableEnvironment;
 import org.apache.flink.types.Row;
 import org.apache.flink.util.Preconditions;
@@ -52,6 +61,9 @@ public class OnDemandPipelineJob extends EnrichmentJobKafka {
 
         // set up the streaming table environment and catalogs
         this.tableEnv = StreamTableEnvironment.create(env);
+        // set the default table parallelism to 1 to avoid doing the source query more than once
+        // also limit fragmentation of the partitions written
+        this.tableEnv.getConfig().set("table.exec.resource.default-parallelism", "1");
         String catalogName = TableApiIcebergJob.registerCatalog(tableEnv, configuration.indexParams());
         String databaseName = TableApiIcebergJob.getDatabase(configuration.indexParams());
 
@@ -71,7 +83,7 @@ public class OnDemandPipelineJob extends EnrichmentJobKafka {
                         DefaultRollingPolicy.builder()
                                 .withRolloverInterval(Duration.ofMinutes(5))
                                 .withInactivityInterval(Duration.ofMinutes(2))
-                                .withMaxPartSize(1024 * 1024 * 128) // 128 MB
+                                .withMaxPartSize(MemorySize.ofMebiBytes(128))
                                 .build()
                 )
                 .build();
@@ -99,9 +111,21 @@ public class OnDemandPipelineJob extends EnrichmentJobKafka {
         }
     }
 
-   /* @Override
+    @Override
     protected DataStream<EnrichmentCommand> createEnrichmentSource(StreamExecutionEnvironment env, ParameterTool params) {
-        return env.fromData(Collections.emptyList(), TypeInformation.of(EnrichmentCommand.class));
+        Table enrichmentsTable = tableEnv.sqlQuery(
+                "SELECT ts, type, key, entries FROM enrichments_ingested "
+                //+
+                 //       "UNION ALL " +
+                 //       "SELECT 'INIT_COMPLETE' AS category, 0.0 AS multiplier"
+        );
+
+        // 3. Convert Flink SQL Table to a Changelog DataStream<Row>
+        DataStream<Row> ruleChangelogStream = tableEnv
+                .toChangelogStream(enrichmentsTable)
+                .assignTimestampsAndWatermarks(WatermarkStrategy.noWatermarks());
+
+        return ruleChangelogStream.process(new MapRowToEnrichmentCommand());
     }
 
     @Override
@@ -110,19 +134,27 @@ public class OnDemandPipelineJob extends EnrichmentJobKafka {
     }
 
     @Override
-    protected DataStream<EnrichmentCommand> createThreatQSource(StreamExecutionEnvironment env, ParameterTool params) {
-        return env.fromData(Collections.emptyList(), TypeInformation.of(EnrichmentCommand.class));
-    }
-
-    @Override
     protected DataStream<ScoringRuleCommand> createRulesSource(StreamExecutionEnvironment env, ParameterTool params) {
-        return env.fromData(Collections.emptyList(), TypeInformation.of(ScoringRuleCommand.class));
+        Table enrichmentsTable = tableEnv.sqlQuery(
+
+                "select commandid, rulename, ts, ruleorder, tsstart, tsend, `ruletype`, ruleid, `ruleversion`, ruleenabled, rulescript from scoring_rules_ingested"
+                //+
+                //       "UNION ALL " +
+                //       "SELECT 'INIT_COMPLETE' AS category, 0.0 AS multiplier"
+        );
+
+        // 3. Convert Flink SQL Table to a Changelog DataStream<Row>
+        DataStream<Row> ruleChangelogStream = tableEnv
+                .toChangelogStream(enrichmentsTable)
+                .assignTimestampsAndWatermarks(WatermarkStrategy.noWatermarks());
+
+        return ruleChangelogStream.process(new MapRowToScoringRuleCommand());
     }
 
     @Override
     protected void writeScoredRuleCommandResult(ParameterTool params, DataStream<ScoringRuleCommandResult> results) {
         results.sinkTo(new DiscardingSink<>());
-    }*/
+    }
 
     private DataStream<Row> startQuery(StreamTableEnvironment tableEnv, String sql) {
         System.out.println(sql);

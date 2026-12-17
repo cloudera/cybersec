@@ -63,6 +63,12 @@
         </dependency>
         <dependency>
             <groupId>com.cloudera.cyber</groupId>
+            <artifactId>flink-ondemand-pipeline</artifactId>
+            <version>${project.parent.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.cloudera.cyber</groupId>
             <artifactId>flink-enrichment-loading</artifactId>
             <version>${project.parent.version}</version>
             <scope>provided</scope>

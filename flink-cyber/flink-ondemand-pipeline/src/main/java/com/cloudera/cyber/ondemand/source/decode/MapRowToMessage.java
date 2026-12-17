@@ -6,7 +6,6 @@ import com.cloudera.cyber.SignedSourceKey;
 import com.cloudera.cyber.indexing.MappingColumnDto;
 import com.cloudera.cyber.indexing.MappingDto;
 import com.cloudera.cyber.indexing.MessageQueryConversionError;
-import lombok.NonNull;
 import org.apache.flink.streaming.api.functions.ProcessFunction;
 import org.apache.flink.types.Row;
 import org.apache.flink.util.Collector;
@@ -46,7 +45,7 @@ public class MapRowToMessage extends ProcessFunction<Row, Message> {
             String source = getRequiredField(row, SOURCE_COLUMN_NAME);
             Map<String, String> columnToExtension = sourceToExtensionName.get(source);
             if (columnToExtension != null) {
-                long ts = decodeTimestamp(getRequiredField(row, TIMESTAMP_COLUMN_NAME));
+                long ts = TimestampDecoder.decode(getRequiredField(row, TIMESTAMP_COLUMN_NAME));
                 String id = getRequiredField(row, ID_COLUMN_NAME);
                 Map<String, String> fields = getRequiredField(row, FIELDS_COLUMN_NAME);
                 Set<String> rowFieldNames = Objects.requireNonNull(row.getFieldNames(true), "Could not get field names.");
@@ -77,16 +76,6 @@ public class MapRowToMessage extends ProcessFunction<Row, Message> {
         MessageQueryConversionError error = MessageQueryConversionError.builder().
                 conversionError(conversionError).rowText(row.toString()).ts(MessageUtils.getCurrentTimestamp()).build();
         context.output(MESSAGE_QUERY_CONVERSION_ERROR, error);
-    }
-
-    private Long decodeTimestamp(@NonNull Object fieldValue) {
-        if (fieldValue instanceof java.time.LocalDateTime localDateTimeValue) {
-            return localDateTimeValue.toInstant(java.time.ZoneOffset.UTC).toEpochMilli();
-        }
-        if (fieldValue instanceof Number numberValue) {
-            return numberValue.longValue();
-        }
-        return Long.valueOf(fieldValue.toString());
     }
 
     private <T> T  getRequiredField(Row row, String fieldName) {

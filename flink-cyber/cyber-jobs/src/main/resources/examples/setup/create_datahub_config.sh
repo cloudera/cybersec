@@ -160,7 +160,7 @@ if [[ ! -z "${opdb_database_name}" ]]; then
         fi
         base_opdb_services_url=$(echo ${opdb_client_url} | sed -e 's/hbase\/clientConfig//')
         report_info "getting Phoenix connection settings"
-        phoenix_query_server_host=$(curl -S -s -u ${workload_user} ${base_opdb_services_url}/phoenix/roles | jq -r '.items[] | select (.type | contains("PHOENIX_QUERY_SERVER")) | .hostRef.hostname')
+        phoenix_query_server_host=$(curl -S -s -u ${workload_user} ${base_opdb_services_url}/phoenix/roles | jq -r '.items[] | select (.type | contains("PHOENIX_QUERY_SERVER")) | .hostRef.hostname' | head -n 1)
     else
         report_fail "OPDB database ${hive_datahub_name} not found in environment ${env_name}"
     fi

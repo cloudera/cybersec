@@ -21,7 +21,6 @@ import lombok.ToString;
 import lombok.experimental.SuperBuilder;
 import org.apache.avro.Schema;
 import org.apache.avro.SchemaBuilder;
-import org.apache.flink.api.common.typeinfo.TypeInfo;
 
 import java.util.Arrays;
 import java.util.stream.Collectors;

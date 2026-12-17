@@ -61,6 +61,13 @@
 		</file>
 
 		<file>
+			<source>../flink-ondemand-pipeline/target/flink-ondemand-pipeline-${project.version}.jar</source>
+			<outputDirectory>jobs/</outputDirectory>
+			<destName>flink-ondemand-pipeline-${cybersec.full.version}.jar</destName>
+			<fileMode>0644</fileMode>
+		</file>
+
+		<file>
 			<source>../flink-enrichment/flink-enrichment-load/target/flink-enrichment-loading-${project.version}.jar</source>
 			<outputDirectory>jobs/</outputDirectory>
 			<destName>flink-enrichment-loading-${cybersec.full.version}.jar</destName>

@@ -13,6 +13,7 @@
 package com.cloudera.cyber.scoring;
 
 import com.cloudera.cyber.Message;
+import com.cloudera.cyber.MessageUtils;
 import com.cloudera.cyber.TestUtils;
 import com.cloudera.cyber.rules.DynamicRuleCommandType;
 import com.cloudera.cyber.rules.RuleType;
@@ -26,12 +27,15 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 import static com.cloudera.cyber.flink.FlinkUtils.PARAMS_PARALLELISM;
+import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class TestScoringRulesProcessFunction {
     private static final String FIRST_RULE_EXTENSION_KEY = "test.key.1";
@@ -244,7 +248,7 @@ public class TestScoringRulesProcessFunction {
     }
 
     private ScoringRule buildScoringRule(boolean enabled, int order, String name, String ruleScript) {
-        Instant now = Instant.now();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
 
         return ScoringRule.builder().
                 id(UUID.randomUUID().toString()).
@@ -306,7 +310,12 @@ public class TestScoringRulesProcessFunction {
         }
         for(ScoringRuleCommandResult expectedReply : expectedReplies) {
             ScoringRuleCommandResult reply = scoringRuleCommandResults.remove().getValue();
-            assertEquals(expectedReply, reply);
+            // check that the timestamp is recent
+            assertTrue((MessageUtils.getCurrentTimestamp() - reply.getTs()) < 1000);
+            assertThat(reply)
+                    .usingRecursiveComparison()
+                    .ignoringFields("ts")
+                    .isEqualTo(expectedReply);
         }
 
         return scoringRuleCommandResults;
