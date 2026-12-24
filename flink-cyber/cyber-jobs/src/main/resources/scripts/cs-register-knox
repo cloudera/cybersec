@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+#
+# Install the Knox service definition for the Cybersec UI (parser-chains-config-service).
+#
+# Run as your own user on each Knox gateway host. The files are written to a temporary folder first;
+# only the final copy into the Knox services folder uses sudo.
+#
+#   /opt/cloudera/parcels/CYBERSEC/bin/cs-register-knox                  # default folder below
+#   /opt/cloudera/parcels/CYBERSEC/bin/cs-register-knox /other/services  # another Knox services folder
+#
+# Afterwards, add the "cybersec" topology in Cloudera Manager and restart Knox; the script prints
+# the exact steps when it finishes.
+
+set -euo pipefail
+
+SERVICES_DIR="${1:-/opt/cloudera/parcels/CDH/lib/knox/data/services}"
+SUDO="${SUDO-sudo}"        # set SUDO= (empty) to install without sudo, e.g. into a test folder
+TARGET="$SERVICES_DIR/cybersec-ui/1.0.0"
+
+if [ ! -d "$SERVICES_DIR" ]; then
+  echo "ERROR: Knox services folder $SERVICES_DIR not found. Pass the right folder as the first argument." >&2
+  exit 1
+fi
+
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cybersec-knox.XXXXXX")"
+trap 'rm -rf "$WORK_DIR"' EXIT
+
+cat > "$WORK_DIR/service.xml" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Knox service definition for the Cybersec UI. Installed by cs-register-knox. -->
+<service role="CYBERSEC_UI" name="cybersec-ui" version="1.0.0">
+    <metadata>
+        <type>UI</type>
+        <context>/cybersec-ui/ui/</context>
+        <shortDesc>Cybersec UI</shortDesc>
+        <description>Cybersec parser chains and pipeline configuration UI (parser-chains-config-service).</description>
+    </metadata>
+    <routes>
+        <route path="/cybersec-ui/ui/">
+            <rewrite apply="CYBERSEC_UI/cybersec-ui/inbound/ui" to="request.url"/>
+            <rewrite apply="CYBERSEC_UI/cybersec-ui/outbound/headers" to="response.headers"/>
+            <rewrite apply="CYBERSEC_UI/cybersec-ui/outbound/content" to="response.body"/>
+        </route>
+        <route path="/cybersec-ui/">
+            <rewrite apply="CYBERSEC_UI/cybersec-ui/inbound/root" to="request.url"/>
+            <rewrite apply="CYBERSEC_UI/cybersec-ui/outbound/headers" to="response.headers"/>
+            <rewrite apply="CYBERSEC_UI/cybersec-ui/outbound/content" to="response.body"/>
+        </route>
+        <route path="/cybersec-ui/**">
+            <rewrite apply="CYBERSEC_UI/cybersec-ui/inbound/path" to="request.url"/>
+            <rewrite apply="CYBERSEC_UI/cybersec-ui/outbound/headers" to="response.headers"/>
+            <rewrite apply="CYBERSEC_UI/cybersec-ui/outbound/content" to="response.body"/>
+        </route>
+        <route path="/cybersec-ui/**?**">
+            <rewrite apply="CYBERSEC_UI/cybersec-ui/inbound/query" to="request.url"/>
+            <rewrite apply="CYBERSEC_UI/cybersec-ui/outbound/headers" to="response.headers"/>
+            <rewrite apply="CYBERSEC_UI/cybersec-ui/outbound/content" to="response.body"/>
+        </route>
+    </routes>
+    <dispatch classname="org.apache.knox.gateway.dispatch.DefaultDispatch"/>
+</service>
+EOF
+
+cat > "$WORK_DIR/rewrite.xml" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Knox rewrite rules for the Cybersec UI. Installed by cs-register-knox. -->
+<rules>
+    <!-- Requests: <gateway>/<topology>/cybersec-ui/... is forwarded to the UI role's /... -->
+    <rule dir="IN" name="CYBERSEC_UI/cybersec-ui/inbound/root" pattern="*://*:*/**/cybersec-ui/">
+        <rewrite template="{$serviceUrl[CYBERSEC_UI]}/"/>
+    </rule>
+    <!-- {**} drops a trailing slash, but the UI only answers on /ui/ (not /ui): keep it for the UI root -->
+    <rule dir="IN" name="CYBERSEC_UI/cybersec-ui/inbound/ui" pattern="*://*:*/**/cybersec-ui/ui/">
+        <rewrite template="{$serviceUrl[CYBERSEC_UI]}/ui/"/>
+    </rule>
+    <rule dir="IN" name="CYBERSEC_UI/cybersec-ui/inbound/path" pattern="*://*:*/**/cybersec-ui/{**}">
+        <rewrite template="{$serviceUrl[CYBERSEC_UI]}/{**}"/>
+    </rule>
+    <rule dir="IN" name="CYBERSEC_UI/cybersec-ui/inbound/query" pattern="*://*:*/**/cybersec-ui/{**}?{**}">
+        <rewrite template="{$serviceUrl[CYBERSEC_UI]}/{**}?{**}"/>
+    </rule>
+
+    <!-- index.html: <base href="/ui/"> -->
+    <rule dir="OUT" name="CYBERSEC_UI/cybersec-ui/outbound/base" pattern="/ui/">
+        <rewrite template="{$frontend[path]}/cybersec-ui/ui/"/>
+    </rule>
+    <!-- main.js: REST calls to "/api/v1/..." -->
+    <rule dir="OUT" name="CYBERSEC_UI/cybersec-ui/outbound/api" pattern="/api/v1">
+        <rewrite template="{$frontend[path]}/cybersec-ui/api/v1"/>
+    </rule>
+    <!-- Redirects back to the UI role -->
+    <rule dir="OUT" name="CYBERSEC_UI/cybersec-ui/outbound/headers/location">
+        <match pattern="{scheme}://{host}:{port}/{**}"/>
+        <rewrite template="{$frontend[url]}/cybersec-ui/{**}"/>
+    </rule>
+
+    <filter name="CYBERSEC_UI/cybersec-ui/outbound/headers">
+        <content type="application/x-http-headers">
+            <apply path="Location" rule="CYBERSEC_UI/cybersec-ui/outbound/headers/location"/>
+        </content>
+    </filter>
+    <filter name="CYBERSEC_UI/cybersec-ui/outbound/content">
+        <content type="*/html">
+            <apply path="/ui/" rule="CYBERSEC_UI/cybersec-ui/outbound/base"/>
+        </content>
+        <content type="application/javascript">
+            <apply path="/api/v1" rule="CYBERSEC_UI/cybersec-ui/outbound/api"/>
+        </content>
+        <content type="text/javascript">
+            <apply path="/api/v1" rule="CYBERSEC_UI/cybersec-ui/outbound/api"/>
+        </content>
+    </filter>
+</rules>
+EOF
+
+# Check the XML is well formed before installing it, if xmllint is available.
+if command -v xmllint > /dev/null 2>&1; then
+  xmllint --noout "$WORK_DIR/service.xml" "$WORK_DIR/rewrite.xml"
+fi
+
+echo "Installing into $TARGET"
+$SUDO mkdir -p "$TARGET"
+$SUDO chmod 755 "$SERVICES_DIR/cybersec-ui" "$TARGET"
+$SUDO cp "$WORK_DIR/service.xml" "$WORK_DIR/rewrite.xml" "$TARGET/"
+$SUDO chmod 644 "$TARGET/service.xml" "$TARGET/rewrite.xml"
+ls -l "$TARGET"
+
+cat <<EOM
+
+Done. Next:
+  1. In Cloudera Manager, add the "cybersec" topology:
+     Knox > Configuration > Knox Gateway Advanced Configuration Snippet (Safety Valve) for conf/cdp-resources.xml
+       Name:  cybersec
+       Value: providerConfigRef=sso#CYBERSEC_UI:url=https://<cybersec-ui-fully-qualified-host>:<port>
+     Use the fully qualified host name (e.g. myhub-manager0.example.cloudera.site): Knox checks it
+     against the UI's TLS certificate, which does not list the short name.
+  2. Restart Knox (Knox > Actions > Restart). Knox loads service definitions only at startup.
+  3. Repeat this script on every other Knox gateway host.
+EOM
