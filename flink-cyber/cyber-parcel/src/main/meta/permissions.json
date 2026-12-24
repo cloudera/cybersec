@@ -109,6 +109,11 @@
     "group": "cybersec",
     "permissions": "0755"
   },
+  "bin/cs-register-knox": {
+    "user": "cybersec",
+    "group": "cybersec",
+    "permissions": "0755"
+  },
   "bin/cs-start-parser-ui": {
     "user": "cybersec",
     "group": "cybersec",
