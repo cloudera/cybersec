@@ -119,7 +119,7 @@ public class JobService {
             log.error("An unexpected event occurred while waiting for the command to complete. {}", ie.getMessage());
             Thread.currentThread().interrupt();
         }
-        return process.exitValue();
+        return process != null ? process.exitValue() : -1;
 
     }
 

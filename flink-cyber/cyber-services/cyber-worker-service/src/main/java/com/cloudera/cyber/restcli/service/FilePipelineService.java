@@ -37,6 +37,7 @@ public class FilePipelineService {
         } catch (IOException ioe) {
             log.error("Caught get IOException {} ", ioe.getMessage());
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             log.error("Caught Interrupt Exception with message {} ", e.getMessage());
         }
     }

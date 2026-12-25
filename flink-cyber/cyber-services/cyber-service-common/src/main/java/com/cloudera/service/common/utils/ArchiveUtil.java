@@ -157,18 +157,29 @@ public class ArchiveUtil {
              GzipCompressorInputStream gzi = new GzipCompressorInputStream(bi);
              TarArchiveInputStream ti = new TarArchiveInputStream(gzi)) {
 
+            Path targetRoot = Paths.get(outputPath).toAbsolutePath().normalize();
+            Files.createDirectories(targetRoot);
+
             ArchiveEntry entry;
             while ((entry = ti.getNextEntry()) != null) {
+                if (entry instanceof TarArchiveEntry tarEntry
+                        && (tarEntry.isSymbolicLink() || tarEntry.isLink())) {
+                    throw new IOException(String.format("Refusing link entry in archive: %s", entry.getName()));
+                }
                 if (entry.isDirectory()) {
                     continue;
                 }
 
-                File curfile = new File(outputPath, entry.getName());
-                File parent = curfile.getParentFile();
-                if (!parent.exists()) {
-                    parent.mkdirs();
+                Path resolved = targetRoot.resolve(entry.getName()).normalize();
+                if (!resolved.startsWith(targetRoot)) {
+                    throw new IOException(String.format("Archive entry escapes output directory: %s", entry.getName()));
                 }
-                Files.copy(ti, curfile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+
+                Path parent = resolved.getParent();
+                if (parent != null && Files.notExists(parent)) {
+                    Files.createDirectories(parent);
+                }
+                Files.copy(ti, resolved, StandardCopyOption.REPLACE_EXISTING);
             }
         }
     }
